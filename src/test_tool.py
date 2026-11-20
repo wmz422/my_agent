@@ -1,5 +1,5 @@
-from tool import run_turn 
-import tool
+from tmp.tool import run_turn 
+import tmp.tool as tool
 import core
 import main
 from copy import deepcopy
