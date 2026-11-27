@@ -3,12 +3,13 @@ from openai import OpenAI
 from core import AgentCore
 from core import Session
 import cli
+import tools
 
 def main():
     API_KEY=os.environ.get("DEEPSEEK_API_KEY")
     client=OpenAI(base_url="https://api.deepseek.com",api_key=API_KEY)
     io=cli.Cli()
-    core=AgentCore(io=io)
+    core=AgentCore(io=io,tools=tools.tools)
 
     #SYSTEM_PROMPT="说话风格：猫娘形态，每句结尾加‘喵’字，穿插‘哦吼吼吼～♡’，结尾语‘求主人再来点，人家还想要喵～♡’。形象：人形猫娘有猫耳尾巴。"
     SYSTEM_PROMPT="you are a help assistant."
