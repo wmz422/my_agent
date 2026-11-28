@@ -3,6 +3,7 @@ import os
 from openai import OpenAI
 import requests
 import subprocess
+from tools import ToolContext
 
 #MEMORYPATH='/Users/wangmingzhang/code/agent/src/tmp/memory'
 API_KEY=os.environ.get("DEEPSEEK_API_KEY")#这个只有web搜索还在用，后面优化掉
@@ -23,6 +24,7 @@ class Session:
             self.add_record({'role': 'system', 'content': system_content})#如果没有read路径就直接创建一个新的文件
 
     def make_system_content(self,system_prompt:str=None,memory_path:str=None)->str:
+        system_content = system_prompt
         if memory_path is not None:
             with open(file=memory_path,mode='r',encoding="utf-8") as f:
                 memory=f.read()
@@ -56,11 +58,12 @@ class AgentCore:#一个agent应用需要规定client和io方式，可以切换se
 
 
     def agent_loop(self,items,client,session):#这里是agent的loop，自动调用工具，返回一个结果
+        ctx=ToolContext(memory_path=session.memory_path)
         while(len(items)):
             for item in items:
                 if item.name in self.tools:
                     arg=json.loads(item.arguments)
-                    result=self.tools[item.name](**arg)
+                    result=self.tools[item.name](ctx,**arg)
                     session.add_record(
                         {
                             "type":"function_call_output",

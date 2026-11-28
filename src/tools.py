@@ -3,6 +3,8 @@ import os
 import requests
 import subprocess
 from typing import Callable,Any#不会自动静态检查
+from dataclasses import dataclass
+
 
 API_KEY=os.environ.get("DEEPSEEK_API_KEY") #os.environ类似一个字典
 
@@ -32,6 +34,13 @@ class Tools:
     def __getitem__(self,tool:str)->Callable:
         return self.tools[tool]
 
+
+@dataclass
+class ToolContext:#一个工具除了模型生成的参数可能需要其他层面的参数，暂时设计在这个类里面
+    #longterm_memory相关工具需要session里面的memory_path
+    memory_path:str | None
+
+
 tools=Tools()
 
 run_bash_schema={
@@ -60,7 +69,7 @@ run_bash_schema={
     }
 }
 
-def run_bash(command:str,timeout_ms:int=30000,workdir:str=".")->str:
+def run_bash(ctx:ToolContext,command:str,timeout_ms:int=30000,workdir:str=".")->str:
     print(f"bash permission request:\n{command}")
     user_input=None
     while(user_input!="Yes" and user_input!="No"):
@@ -116,7 +125,7 @@ web_search_schema={
     }
 }
 
-def web_search(query:str,count:int=10,need_content:bool=False)->str:
+def web_search(ctx:ToolContext,query:str,count:int=10,need_content:bool=False)->str:
     response=requests.post(
         "https://api.deepseek.com/v1/tools/search",
         headers={
@@ -156,7 +165,7 @@ web_fetch_schema={
     }
 }
 
-def web_fetch(url:str)->str:
+def web_fetch(ctx:ToolContext,url:str)->str:
     response = requests.post(
         "https://api.deepseek.com/v1/tools/fetch",
         headers={
@@ -172,10 +181,91 @@ def web_fetch(url:str)->str:
 tools.append(Tool("web_fetch",web_fetch_schema,web_fetch))
 #breakpoint()
 
+read_longterm_memory_schema = {
+    "type": "function",
+    "name": "read_longterm_memory",
+    "description": (
+        "Read the complete current contents of long-term memory. "
+        "Use this to retrieve the latest saved memory before updating it."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": False,
+    },
+}
 
+def read_longterm_memory(ctx:ToolContext)->str: #现在一个问题是memory的路径在session下面，tool只被import没有办法获得session的信息
+    memory_path=ctx.memory_path
+    if(ctx.memory_path==None):#目录不存在说明这个session不启用longterm memory
+        return "Error: Long-term memory is not enabled for this session."
+    else:
+        with open(file=memory_path,mode='r',encoding="utf-8") as f:
+            memory=f.read()
+        return memory
 
-'''def read_longterm_memory()->str: 
-现在一个问题是memory的路径在session下面，tool只被import没有办法获得session的信息
-'''
+tools.append(Tool("read_longterm_memory",read_longterm_memory_schema,read_longterm_memory))
+
+MAX_MEMORY_CHARS=5000
+write_longterm_memory_schema = {
+    "type": "function",
+    "name": "write_longterm_memory",
+    "description": (
+        "Replace the entire long-term memory with new_content. "
+        "Use this tool when the user explicitly asks you to remember something, "
+        "or when you determine that information is particularly important "
+        "and likely to remain useful in future conversations. "
+        "Respect any user instruction not to retain information. "
+        "Read the current memory first, incorporate the new information, "
+        "and preserve existing information that remains relevant. "
+        "This overwrites the file; it does not append. "
+        "Always provide the complete updated memory, not just the new entries. "
+        "An empty string clears all memory. "
+        f"The content must not exceed {MAX_MEMORY_CHARS} characters. "
+        "If a write is rejected because the content exceeds this limit, "
+        "you may autonomously condense the entire proposed memory and retry "
+        "without asking the user. Remove redundancy, merge related entries, "
+        "and shorten wording while preserving important facts, user preferences, "
+        "current commitments, and the new information being added. "
+        "Do not introduce unsupported information."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "new_content": {
+                "type": "string",
+                "description": (
+                    "The complete updated memory text, including existing "
+                    "information that should be retained."
+                ),
+                "maxLength": MAX_MEMORY_CHARS,
+            },
+        },
+        "required": ["new_content"],
+        "additionalProperties": False,
+    },
+}
+
+def write_longterm_memory(ctx:ToolContext,new_content:str)->None:
+    memory_path=ctx.memory_path
+    if(ctx.memory_path==None):#目录不存在说明这个session不启用longterm memory
+        return "Error: Long-term memory is not enabled for this session."
+    elif(len(new_content)>MAX_MEMORY_CHARS):
+        return (
+            f"Error: Content exceeds the {MAX_MEMORY_CHARS}-character limit "
+            f"(received {len(new_content)} characters). "
+            "Memory was not modified. Condense the entire proposed memory "
+            "while preserving important information, then retry within the limit."
+        )
+    else:
+        with open(file=memory_path,mode='w',encoding='utf-8') as f:
+            f.write(new_content)
+    return (
+        "Success: Long-term memory was replaced "
+        f"with {len(new_content)} characters."
+    )
+        
+tools.append(Tool("write_longterm_memory",write_longterm_memory_schema,write_longterm_memory))
 
 
