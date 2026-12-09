@@ -58,7 +58,7 @@ class AgentCore:#一个agent应用需要规定client和io方式，可以切换se
 
 
     def agent_loop(self,items,client,session):#这里是agent的loop，自动调用工具，返回一个结果
-        ctx=ToolContext(memory_path=session.memory_path)
+        ctx=ToolContext(memory_path=session.memory_path,io=self.io)
         while(len(items)):
             for item in items:
                 if item.name in self.tools:
@@ -102,6 +102,8 @@ class AgentCore:#一个agent应用需要规定client和io方式，可以切换se
         #breakpoint()
         while True:
             user_input=self.io.read_prompt("你:")
+            if user_input==None:#结束标志
+                break
             response=self.run_turn(client,session,user_input)
             assert response!=None
             #print(response==None)

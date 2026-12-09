@@ -39,6 +39,7 @@ class Tools:
 class ToolContext:#一个工具除了模型生成的参数可能需要其他层面的参数，暂时设计在这个类里面
     #longterm_memory相关工具需要session里面的memory_path
     memory_path:str | None
+    io:Any#这样写对吗
 
 
 tools=Tools()
@@ -70,10 +71,10 @@ run_bash_schema={
 }
 
 def run_bash(ctx:ToolContext,command:str,timeout_ms:int=30000,workdir:str=".")->str:
-    print(f"bash permission request:\n{command}")
+    ctx.io.show_answer(f"bash permission request:\n{command}\nYes or No:")
     user_input=None
-    while(user_input!="Yes" and user_input!="No"):
-        user_input=input("Yes or No:")
+    while(user_input!="Yes" and user_input!="No"):#不对的话重新输入
+        user_input=ctx.io.read_prompt()
     if user_input=="No":
         return json.dumps({"error": "run_bash permission rejected by user"})
     else:

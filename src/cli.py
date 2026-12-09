@@ -34,6 +34,7 @@
 from prompt_toolkit import prompt
 from rich.console import Console
 from rich.markdown import Markdown
+from rich.text import Text
 from application import input_queue,app,_answer_ansi,out_control,out_window
 from threading import Thread
 from prompt_toolkit.formatted_text import ANSI
@@ -56,24 +57,60 @@ class Cli:
         self.out_control = out_control
         self.out_window = out_window
 
-        self.out_control.text = lambda: ANSI(self._answer_ansi)
-        app_thread=Thread(target=app.run)
+        def _run_app():
+            self.app.run()
+            self.input_queue.put(None)#结束标志
+
+        app_thread=Thread(target=_run_app)
         app_thread.start()
+     
     def read_prompt(self,out:str=None)->str:
         text=input_queue.get()
+        if text==None:
+            return None
+        self.show_user(text)
         return text
-    def show_answer(self,answer:str,append=False)->str:
+
+    def show_user(self, text: str) -> None:
+        self._show_message(
+            Text(text, style="#87d7ff"),
+            label="你",
+            label_style="bold #87d7ff",
+        )
+
+    def show_answer(self,answer:str,append=True)->None:
+        self._show_message(
+            Markdown(answer),
+            label="助手",
+            label_style="bold #87d7af",
+            append=append,
+        )
+
+    def _show_message(self, content, label: str, label_style: str, append=True) -> None:
         info = self.out_window.render_info
         width = info.window_width if info else 80
         with self._concole.capture() as capture:
             self._concole.print(
-                Markdown(answer),
+                Text(f"── {label} ──", style=label_style),
+                width=max(1, width),
+            )
+            self._concole.print(
+                content,
                 width=max(1, width),
             )
         rendered = capture.get()
-        if append:
-            self._answer_ansi += rendered + "\n"
-        else:
-            self._answer_ansi = rendered
-        self.app.invalidate()
+        def update_ui():
+            if not self.app.is_running:
+                return
+            if append:
+                self._answer_ansi += rendered + "\n"
+            else:
+                self._answer_ansi = rendered
+            self.out_control.set_ansi(self._answer_ansi)
+            self.app.invalidate()
+
+        # Buffer and layout updates belong to the application's event-loop thread.
+        loop = self.app.loop
+        if loop is not None and not loop.is_closed():
+            loop.call_soon_threadsafe(update_ui)
         
