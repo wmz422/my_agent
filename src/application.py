@@ -12,7 +12,10 @@ from prompt_toolkit.layout.dimension import Dimension
 from prompt_toolkit.formatted_text import ANSI
 from prompt_toolkit.layout import Window
 from prompt_toolkit.layout.controls import FormattedTextControl
+from prompt_toolkit.filters import Condition
+from prompt_toolkit.keys import Keys
 import queue
+from record import Record
 
 #TODO：代码理解，依赖关系
 
@@ -20,7 +23,7 @@ input_queue=queue.Queue()
 
 bindings=KeyBindings()
 
-@bindings.add("c-c")#注册这个
+@bindings.add("c-c",eager=True)#注册这个
 def _(event):
     """ Exit when `c-c` is pressed. """
     event.app.exit()
@@ -28,6 +31,45 @@ def _(event):
 @bindings.add("c-j", filter=has_focus("input"))
 def _(event):
     event.current_buffer.insert_text("\n")
+
+
+#语音输入
+recording_voice=False
+record=None
+
+@Condition #类装饰器，等价于is_recording_voice= Condition(is_recording_voice)
+def is_recording_voice():
+    return recording_voice
+
+#启动语音输入
+@bindings.add("c-v",filter=~is_recording_voice,eager=True)#filter等价于一个自动调用is_recording_voice的判断
+#因为bool是不可变的，所以filter不能直接传标记而是要传函数是吗，如果设计成filter=~recording_voice,传进去的时候就是一个False的副本，不能反应recording_voice的变化
+def start_voice_recording(event):
+    event.app.layout.focus(input_control)
+    global recording_voice#这里用全局变量要global
+    global record
+    recording_voice=True
+    record=Record()
+    record.start()
+
+@bindings.add("c-v",filter=is_recording_voice,eager=True)
+def end_voice_recording(event):
+    global recording_voice
+    global record
+    record_text=record.stop()#阻塞
+    event.current_buffer.insert_text(record_text)
+    recording_voice=False
+
+
+@bindings.add(Keys.Any,filter=is_recording_voice,eager=True)#在录音过程中过滤其他键盘输入
+def _(event):
+    pass
+
+
+
+
+
+
 
 def submit(buffer)->bool:
     if input_queue.empty():

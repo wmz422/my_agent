@@ -40,7 +40,8 @@ from threading import Thread
 from prompt_toolkit.formatted_text import ANSI
 from prompt_toolkit.layout import Window
 from prompt_toolkit.layout.controls import FormattedTextControl
-
+import re
+from tts import Speaker
 
 
 class Cli:
@@ -63,6 +64,14 @@ class Cli:
 
         app_thread=Thread(target=_run_app)
         app_thread.start()
+
+    def speech_text(self,md: str) -> str:
+        """把回答里不该念的东西去掉。"""
+        md = re.sub(r"```.*?```", "（一段代码，见屏幕）", md, flags=re.S)
+        md = re.sub(r"^\s*\|.*\|\s*$", "", md, flags=re.M)      # 表格行
+        md = re.sub(r"`([^`]*)`", r"\1", md)                    # 行内代码
+        md = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", md)      # 链接/图片
+        return md.strip()
      
     def read_prompt(self,out:str=None)->str:
         text=input_queue.get()
@@ -85,6 +94,9 @@ class Cli:
             label_style="bold #87d7af",
             append=append,
         )
+
+        sp=Speaker()
+        sp.say(self.speech_text(answer))
 
     def _show_message(self, content, label: str, label_style: str, append=True) -> None:
         info = self.out_window.render_info
